@@ -1,6 +1,6 @@
 /* SDVX INDEX 랜덤 선곡 — 사이트의 현재 필터 결과에서 무작위 선곡 */
 (() => {
-  const ID = 'sdvxr', VER = '4';
+  const ID = 'sdvxr', VER = '5';
   const old = document.getElementById(ID);
   if (old) { old.remove(); if (old.dataset.ver === VER) return; } // 다시 누르면 끄기
   if (!/sdvxindex\.com$/.test(location.hostname)) {
@@ -34,6 +34,22 @@
     return document.querySelector('.home-count-bar') ? [] : null;
   }
 
+  /* 나중에 추가된 채보(INF/GRV/HVN/VVD/XCD/NBL/ULT)의 추가일은 사이트 코드 안의 표에 있음.
+     { "0269": { "nabla": { "date": "2026-12-17" } }, ... } */
+  let chartDates = null;
+  async function loadChartDates() {
+    if (chartDates) return chartDates;
+    chartDates = {};
+    try {
+      const src = [...document.querySelectorAll('script[src]')].map((x) => x.src).find((u) => /\/static\/js\/main\.[^/]+\.js/.test(u));
+      const js = await (await fetch(src)).text();
+      const m = js.match(/JSON\.parse\('(\{"\d{4}":\{"\w+":\{"date"[\s\S]*?)'\)/);
+      if (m) chartDates = JSON.parse(m[1].replace(/\\(u[0-9a-fA-F]{4}|.)/g, (_, c) => (c.length === 5 ? String.fromCharCode(parseInt(c.slice(1), 16)) : c)));
+    } catch (_) { /* 실패하면 곡 추가일로 대체 */ }
+    return chartDates;
+  }
+  const chartDate = (s, d) => chartDates?.[s.songid]?.[d.type]?.date || s.date || '';
+
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const fmt = (lv) => (Number.isInteger(+lv) ? String(lv) : (+lv).toFixed(1));
 
@@ -58,6 +74,8 @@
 #${ID} .item:hover{background:#22222e}
 #${ID} .item img{width:54px;height:54px;border-radius:6px;object-fit:cover;flex:none;background:#000}
 #${ID} .item div{min-width:0}
+#${ID} .r{display:flex;align-items:center;gap:8px}
+#${ID} .dt{color:#9a9aaa;font-size:11px}
 #${ID} .b{display:inline-block;padding:1px 7px;border-radius:5px;background:var(--c);color:#fff;font-weight:800;font-size:12px}
 #${ID} .t{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
 #${ID} .a{color:#9a9aaa;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -77,7 +95,8 @@
   const $ = (s) => root.querySelector(s);
   const menu = $('.menu'), list = $('.list');
 
-  function roll() {
+  async function roll() {
+    await loadChartDates();
     const charts = readFilteredCharts();
     if (charts === null) { showList('<div class="info">곡 목록 화면(메인)에서 눌러 주세요.</div>'); return; }
     if (!charts.length) { showList('<div class="info">현재 필터에 맞는 채보가 없어요.</div>'); return; }
@@ -88,7 +107,7 @@
       const img = (d.jacketArtPath || '').replace(/^https?:\/\/[^/]+\/+/, '/');
       return `<a class="item" style="--c:${c}" href="/s/${esc(s.songid)}/${code}/">
         <img src="${esc(img)}" alt="" onerror="this.style.visibility='hidden'">
-        <div><span class="b">${ab} ${fmt(d.level)}</span><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)} · BPM ${esc(s.bpm)}</div></div></a>`;
+        <div><div class="r"><span class="b">${ab} ${fmt(d.level)}</span><span class="dt">${esc(chartDate(s, d))}</span></div><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)} · BPM ${esc(s.bpm)}</div></div></a>`;
     }).join('') + `<button class="again">다시 뽑기</button><div class="info">대상 채보 ${charts.length.toLocaleString()}개</div>`);
   }
   function showList(html) {
