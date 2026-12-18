@@ -1,6 +1,6 @@
 /* SDVX INDEX 랜덤 선곡 — 사이트의 현재 필터 결과에서 무작위 선곡 */
 (() => {
-  const ID = 'sdvxr', VER = '5';
+  const ID = 'sdvxr', VER = '7';
   const old = document.getElementById(ID);
   if (old) { old.remove(); if (old.dataset.ver === VER) return; } // 다시 누르면 끄기
   if (!/sdvxindex\.com$/.test(location.hostname)) {
@@ -34,22 +34,67 @@
     return document.querySelector('.home-count-bar') ? [] : null;
   }
 
-  /* 나중에 추가된 채보(INF/GRV/HVN/VVD/XCD/NBL/ULT)의 추가일은 사이트 코드 안의 표에 있음.
-     { "0269": { "nabla": { "date": "2026-12-17" } }, ... } */
-  let chartDates = null;
-  async function loadChartDates() {
-    if (chartDates) return chartDates;
-    chartDates = {};
+  const VERSIONS = { 1: 'Booth', 2: 'Infinite Infection', 3: 'Gravity Wars', 4: 'Heavenly Haven', 5: 'Vivid Wave', 6: 'Exceed Gear', 7: 'Nabla' };
+  const RADAR = { notes: 'Notes', peak: 'Peak', tsumami: 'Tsumami', tricky: 'Tricky', handtrip: 'Handtrip', onehand: 'Onehand' };
+
+  /* 이벤트 id → 이름 (사이트 코드 안의 이벤트 목록에서 읽음, 처음 한 번만) */
+  let evNames = null;
+  async function loadEventNames() {
+    if (evNames) return evNames;
+    evNames = {};
     try {
       const src = [...document.querySelectorAll('script[src]')].map((x) => x.src).find((u) => /\/static\/js\/main\.[^/]+\.js/.test(u));
       const js = await (await fetch(src)).text();
-      const m = js.match(/JSON\.parse\('(\{"\d{4}":\{"\w+":\{"date"[\s\S]*?)'\)/);
-      if (m) chartDates = JSON.parse(m[1].replace(/\\(u[0-9a-fA-F]{4}|.)/g, (_, c) => (c.length === 5 ? String.fromCharCode(parseInt(c.slice(1), 16)) : c)));
-    } catch (_) { /* 실패하면 곡 추가일로 대체 */ }
-    return chartDates;
+      for (const [, id, raw] of js.matchAll(/\{"id":"([^"]+)"(?:,"sharedLogo":"[^"]*")?,"label":"((?:[^"\\]|\\.)*)"/g)) {
+        try { evNames[id] = JSON.parse('"' + raw.replace(/\\'/g, "'").replace(/\\\\/g, '\\') + '"'); } catch (_) { evNames[id] = raw; }
+      }
+    } catch (_) {}
+    return evNames;
   }
-  const chartDate = (s, d) => chartDates?.[s.songid]?.[d.type]?.date || s.date || '';
+  const evName = (id) => {
+    if (evNames[id]) {
+      const parent = Object.keys(evNames).filter((p) => p !== id && id.startsWith(p + '-')).sort((x, y) => y.length - x.length)[0];
+      return parent ? `${evNames[parent]} · ${evNames[id]}` : evNames[id];
+    }
+    return id;
+  };
 
+  /* 사이트 React 컴포넌트 props 에서 현재 필터 상태 읽기 */
+  function readFilterState() {
+    const start = document.querySelector('.home-count-bar') || document.querySelector('.song-card');
+    if (!start) return null;
+    const key = Object.keys(start).find((k) => k.startsWith('__reactFiber'));
+    const st = {};
+    const take = (p) => { if (p && typeof p === 'object') for (const k of ['selectedFilters', 'radarFilterMode', 'extraFilters', 'boundaries', 'showOnlyFavorites', 'searchQuery']) if (k in p && !(k in st)) st[k] = p[k]; };
+    for (let f = key && start[key], d = 0; f && d < 80; f = f.return, d++) {
+      const p = f.memoizedProps; take(p);
+      const ch = p && p.children; (Array.isArray(ch) ? ch : [ch]).forEach((c) => c && take(c.props));
+    }
+    return st;
+  }
+  function filterTags() {
+    const st = readFilterState(); if (!st || !st.selectedFilters) return [];
+    const f = st.selectedFilters, tags = [];
+    if (st.searchQuery) tags.push(`검색: ${st.searchQuery}`);
+    (f.level || []).forEach((v) => tags.push(`Lv ${v}`));
+    (f.version || []).forEach((v) => tags.push(VERSIONS[v] || v));
+    (f.difficulty || []).forEach((v) => tags.push((TYPES[v] || [v])[0]));
+    const mode = st.radarFilterMode === '100-plus' ? ' 100+' : ' 최고';
+    (f.radar || []).forEach((v) => tags.push((RADAR[v] || v) + mode));
+    (f.event || []).forEach((v) => tags.push(evName(v)));
+    for (const [k, label] of [['bpm', 'BPM'], ['chain', '체인']]) {
+      const e = st.extraFilters?.[k], b = st.boundaries?.[k];
+      if (e && b && (e.min !== b.min || e.max !== b.max)) tags.push(`${label} ${e.min}–${e.max}`);
+    }
+    if (st.showOnlyFavorites) tags.push('즐겨찾기만');
+    return tags;
+  }
+
+  /* 그 채보에서 가장 높은 레이더 항목 (동점이면 모두) */
+  const topRadar = (d) => {
+    const r = d.radar || {}, max = Math.max(...Object.keys(RADAR).map((k) => r[k] || 0));
+    return max > 0 ? Object.keys(RADAR).filter((k) => (r[k] || 0) === max) : [];
+  };
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const fmt = (lv) => (Number.isInteger(+lv) ? String(lv) : (+lv).toFixed(1));
 
@@ -76,6 +121,11 @@
 #${ID} .item div{min-width:0}
 #${ID} .r{display:flex;align-items:center;gap:8px}
 #${ID} .dt{color:#9a9aaa;font-size:11px}
+#${ID} .tags{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+#${ID} .tags span{font-size:10.5px;padding:2px 7px;border-radius:999px;background:#2a2550;color:#cfc8ff;border:1px solid #3d3670}
+#${ID} .tags .none{background:#22222e;color:#9a9aaa;border-color:#34344a}
+#${ID} .g{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+#${ID} .g span{font-size:10px;font-weight:800;letter-spacing:.03em;padding:0 6px;border-radius:4px;background:#1f2a3a;color:#8fd3ff;border:1px solid #2f4560}
 #${ID} .b{display:inline-block;padding:1px 7px;border-radius:5px;background:var(--c);color:#fff;font-weight:800;font-size:12px}
 #${ID} .t{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
 #${ID} .a{color:#9a9aaa;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -96,18 +146,20 @@
   const menu = $('.menu'), list = $('.list');
 
   async function roll() {
-    await loadChartDates();
+    await loadEventNames();
     const charts = readFilteredCharts();
     if (charts === null) { showList('<div class="info">곡 목록 화면(메인)에서 눌러 주세요.</div>'); return; }
     if (!charts.length) { showList('<div class="info">현재 필터에 맞는 채보가 없어요.</div>'); return; }
     const pool = charts.slice(), picks = [];
     while (picks.length < n && pool.length) picks.push(pool.splice((Math.random() * pool.length) | 0, 1)[0]);
-    showList(picks.map(({ s, d }) => {
+    const tags = filterTags();
+    const tagHtml = `<div class="tags">${tags.length ? tags.map((t) => `<span>${esc(t)}</span>`).join('') : '<span class="none">필터 없음 (전체)</span>'}</div>`;
+    showList(tagHtml + picks.map(({ s, d }) => {
       const [ab, c, code] = TYPES[d.type] || [d.type.toUpperCase(), '#555', '0'];
       const img = (d.jacketArtPath || '').replace(/^https?:\/\/[^/]+\/+/, '/');
       return `<a class="item" style="--c:${c}" href="/s/${esc(s.songid)}/${code}/">
         <img src="${esc(img)}" alt="" onerror="this.style.visibility='hidden'">
-        <div><div class="r"><span class="b">${ab} ${fmt(d.level)}</span><span class="dt">${esc(chartDate(s, d))}</span></div><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)} · BPM ${esc(s.bpm)}</div></div></a>`;
+        <div><div class="r"><span class="b">${ab} ${fmt(d.level)}</span><span class="dt">${esc(s.date || '')}</span></div><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)} · BPM ${esc(s.bpm)}</div>${topRadar(d).length ? `<div class="g">${topRadar(d).map((k) => `<span>${k.toUpperCase()}</span>`).join('')}</div>` : ''}</div></a>`;
     }).join('') + `<button class="again">다시 뽑기</button><div class="info">대상 채보 ${charts.length.toLocaleString()}개</div>`);
   }
   function showList(html) {
