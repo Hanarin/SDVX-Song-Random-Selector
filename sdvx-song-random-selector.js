@@ -1,6 +1,6 @@
 /* SDVX INDEX 랜덤 선곡 — 사이트의 현재 필터 결과에서 무작위 선곡 */
 (() => {
-  const ID = 'sdvxr', VER = '10';
+  const ID = 'sdvxr', VER = '11';
   const old = document.getElementById(ID);
   if (old) { old.remove(); if (old.dataset.ver === VER) return; } // 다시 누르면 끄기
   if (!/sdvxindex\.com$/.test(location.hostname)) {
@@ -15,7 +15,11 @@
     maximum: ['MXM', '#707070', '5'], ultimate: ['ULT', '#e4a300', '6'],
   };
   let n = 1;
-  try { n = Number(localStorage.getItem('sdvxr-n')) || 1; } catch (_) {}
+  let noVar = false; // 변속곡 제외
+  try { n = Number(localStorage.getItem('sdvxr-n')) || 1; noVar = localStorage.getItem('sdvxr-novar') === '1'; } catch (_) {}
+  /* 변속곡: BPM 이 "130–199" 처럼 서로 다른 두 값의 범위로 적힌 곡 */
+  const isVariable = (s) => new Set(String(s.bpm).match(/\d+(\.\d+)?/g) || []).size > 1;
+  const noVarBox = () => `<label class="nv"><input type="checkbox" data-novar ${noVar ? 'checked' : ''}> 변속곡 제외</label>`;
 
   /* 사이트 React 상태에서 "현재 필터가 적용된 곡 목록"을 찾는다.
      목록 원소는 { type: 'song', song: { ..., difficulties: [조건에 맞는 채보만] } } 형태 */
@@ -130,13 +134,17 @@
 #${ID} .b{display:inline-block;padding:1px 7px;border-radius:5px;background:var(--c);color:#fff;font-weight:800;font-size:12px}
 #${ID} .t{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
 #${ID} .a{color:#9a9aaa;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#${ID} .again{margin-top:10px;width:100%;padding:8px;border:1px solid #3a3a52;border-radius:8px;background:#20202b;color:#ddd;font:inherit;cursor:pointer}
+#${ID} .nv{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:12px;color:#ccc;cursor:pointer;user-select:none}
+#${ID} .nv input{margin:0;accent-color:#5b3fd6;width:15px;height:15px}
+#${ID} .list .nv{margin-top:10px}
+#${ID} .again{margin-top:0;width:100%;padding:8px;border:1px solid #3a3a52;border-radius:8px;background:#20202b;color:#ddd;font:inherit;cursor:pointer}
 @media (max-width:640px){#${ID} .list{right:18px;bottom:80px}}
 </style>
 <button class="fab" title="랜덤 선곡">🎲</button>
 <div class="pop menu" hidden>
   <div class="hd">랜덤 선곡<button class="x" data-close="menu">✕</button></div>
   <div class="seg">${[1, 2, 3, 4, 5].map((k) => `<button data-n="${k}" class="${k === n ? 'on' : ''}">${k}</button>`).join('')}</div>
+  ${noVarBox()}
   <button class="go">선곡</button>
   <div class="info">사이트에서 건 필터 결과 안에서 뽑아요.</div>
 </div>
@@ -150,18 +158,21 @@
     await loadEventNames();
     const charts = readFilteredCharts();
     if (charts === null) { showList('<div class="info">곡 목록 화면(메인)에서 눌러 주세요.</div>'); return; }
-    if (!charts.length) { showList('<div class="info">현재 필터에 맞는 채보가 없어요.</div>'); return; }
-    const pool = charts.slice(), picks = [];
-    while (picks.length < n && pool.length) picks.push(pool.splice((Math.random() * pool.length) | 0, 1)[0]);
     const tags = filterTags();
+    if (noVar) tags.push('변속곡 제외');
     const tagHtml = `<div class="tags"><b>필터</b>${tags.length ? tags.map((t) => `<span>${esc(t)}</span>`).join('') : '<span class="none">없음 (전체)</span>'}</div>`;
+    const target = noVar ? charts.filter(({ s }) => !isVariable(s)) : charts;
+    const foot = `${noVarBox()}<button class="again">다시 뽑기</button><div class="info">대상 채보 ${target.length.toLocaleString()}개</div>`;
+    if (!target.length) { showList(tagHtml + '<div class="info">현재 조건에 맞는 채보가 없어요.</div>' + foot); return; }
+    const pool = target.slice(), picks = [];
+    while (picks.length < n && pool.length) picks.push(pool.splice((Math.random() * pool.length) | 0, 1)[0]);
     showList(tagHtml + picks.map(({ s, d }) => {
       const [ab, c, code] = TYPES[d.type] || [d.type.toUpperCase(), '#555', '0'];
       const img = (d.jacketArtPath || '').replace(/^https?:\/\/[^/]+\/+/, '/');
       return `<a class="item" style="--c:${c}" href="/s/${esc(s.songid)}/${code}/">
         <img src="${esc(img)}" alt="" onerror="this.style.visibility='hidden'">
         <div><div class="r"><span class="b">${ab} ${fmt(d.level)}</span><span class="dt">${esc(s.date || '')}</span></div><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)} · BPM ${esc(s.bpm)}</div>${topRadar(d).length ? `<div class="g">${topRadar(d).map((k) => `<span>${k.toUpperCase()}</span>`).join('')}</div>` : ''}</div></a>`;
-    }).join('') + `<button class="again">다시 뽑기</button><div class="info">대상 채보 ${charts.length.toLocaleString()}개</div>`);
+    }).join('') + foot);
   }
   function showList(html) {
     list.innerHTML = `<div class="hd">선곡 결과<button class="x" data-close="list">✕</button></div>${html}`;
@@ -179,6 +190,13 @@
       return;
     }
     if (t.closest('.go') || t.closest('.again')) { roll(); return; }
+    const nv = t.closest('[data-novar]');
+    if (nv) {
+      noVar = nv.checked;
+      root.querySelectorAll('[data-novar]').forEach((x) => { x.checked = noVar; }); // 두 팝업의 체크박스 동기화
+      try { localStorage.setItem('sdvxr-novar', noVar ? '1' : '0'); } catch (_) {}
+      return;
+    }
     const c = t.closest('[data-close]');
     if (c) { $('.' + c.dataset.close).hidden = true; if (c.dataset.close === 'menu') list.hidden = true; return; }
     const a = t.closest('a.item');
