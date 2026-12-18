@@ -1,6 +1,6 @@
 /* SDVX INDEX 랜덤 선곡 — 사이트의 현재 필터 결과에서 무작위 선곡 */
 (() => {
-  const ID = 'sdvxr', VER = '8';
+  const ID = 'sdvxr', VER = '10';
   const old = document.getElementById(ID);
   if (old) { old.remove(); if (old.dataset.ver === VER) return; } // 다시 누르면 끄기
   if (!/sdvxindex\.com$/.test(location.hostname)) {
@@ -96,7 +96,7 @@
     return max > 0 ? Object.keys(RADAR).filter((k) => (r[k] || 0) === max) : [];
   };
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const fmt = (lv) => (Number.isInteger(+lv) ? String(lv) : (+lv).toFixed(1));
+  const fmt = (lv) => (+lv >= 18 ? (+lv).toFixed(1) : String(+lv)); // 18~20은 소수 첫째 자리까지 (18 → 18.0), 17은 17 / 17.5 그대로
 
   const root = document.createElement('div');
   root.id = ID; root.dataset.ver = VER;
