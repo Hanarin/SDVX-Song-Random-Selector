@@ -1,6 +1,6 @@
 /* SDVX INDEX 랜덤 선곡 — 사이트의 현재 필터 결과에서 무작위 선곡 */
 (() => {
-  const ID = 'sdvxr', VER = '7';
+  const ID = 'sdvxr', VER = '8';
   const old = document.getElementById(ID);
   if (old) { old.remove(); if (old.dataset.ver === VER) return; } // 다시 누르면 끄기
   if (!/sdvxindex\.com$/.test(location.hostname)) {
@@ -121,7 +121,8 @@
 #${ID} .item div{min-width:0}
 #${ID} .r{display:flex;align-items:center;gap:8px}
 #${ID} .dt{color:#9a9aaa;font-size:11px}
-#${ID} .tags{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+#${ID} .tags{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-bottom:10px}
+#${ID} .tags b{font-size:11px;color:#9a9aaa;margin-right:2px}
 #${ID} .tags span{font-size:10.5px;padding:2px 7px;border-radius:999px;background:#2a2550;color:#cfc8ff;border:1px solid #3d3670}
 #${ID} .tags .none{background:#22222e;color:#9a9aaa;border-color:#34344a}
 #${ID} .g{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
@@ -153,7 +154,7 @@
     const pool = charts.slice(), picks = [];
     while (picks.length < n && pool.length) picks.push(pool.splice((Math.random() * pool.length) | 0, 1)[0]);
     const tags = filterTags();
-    const tagHtml = `<div class="tags">${tags.length ? tags.map((t) => `<span>${esc(t)}</span>`).join('') : '<span class="none">필터 없음 (전체)</span>'}</div>`;
+    const tagHtml = `<div class="tags"><b>필터</b>${tags.length ? tags.map((t) => `<span>${esc(t)}</span>`).join('') : '<span class="none">없음 (전체)</span>'}</div>`;
     showList(tagHtml + picks.map(({ s, d }) => {
       const [ab, c, code] = TYPES[d.type] || [d.type.toUpperCase(), '#555', '0'];
       const img = (d.jacketArtPath || '').replace(/^https?:\/\/[^/]+\/+/, '/');
